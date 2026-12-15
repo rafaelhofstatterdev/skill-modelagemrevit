@@ -1,0 +1,127 @@
+string log = @"C:\Users\Rafael\AppData\Local\Temp\claude\644e7d3ed99fced4\4c0ac010-aa8b-49d4-8822-f220349d3720\scratchpad\route.log";
+var uiapp = new Autodesk.Revit.UI.UIApplication(document.Application);
+var docTitle = document.Title;
+EventHandler<Autodesk.Revit.UI.Events.IdlingEventArgs> h = null;
+h = (s, e) => {
+  uiapp.Idling -= h;
+  var sb = new System.Text.StringBuilder();
+  Document doc = null; foreach (Document d in uiapp.Application.Documents) if (d.Title == docTitle) doc = d;
+  double m = 1/0.3048; double res = 0.10; double X0 = 2319, Y0 = 1154; int NX = 440, NY = 400; // grid 44 x 40 m
+  var styles = new[]{"Azul Tracejado","Vermelha","Tracejado Vermelho","Verde Tracejado"};
+  var linkInst = new FilteredElementCollector(doc).OfClass(typeof(RevitLinkInstance)).Cast<RevitLinkInstance>().First();
+  var ld = linkInst.GetLinkDocument(); var lt = linkInst.GetTotalTransform();
+  int[] viewIds = {3707872,4101894,4525197,4525207,4525217,4525227,4525237};
+  using (var tg = new Transaction(doc, "Rotas pelas portas")) {
+    tg.Start();
+    foreach (var vid in viewIds) {
+      var v = doc.GetElement(new ElementId(vid)) as ViewPlan; double zc = v.GenLevel.Elevation + 1.0*m;
+      try {
+        // ---- occupancy grid
+        var occ = new bool[NX, NY];
+        var cutBox = new List<CurveLoop>();
+        var p0 = lt.Inverse.OfPoint(new XYZ(X0*m, Y0*m, zc - 0.05*m)); var p1 = lt.Inverse.OfPoint(new XYZ((X0+NX*res)*m, (Y0+NY*res)*m, zc + 0.05*m));
+        var minP = new XYZ(Math.Min(p0.X,p1.X), Math.Min(p0.Y,p1.Y), p0.Z); var maxP = new XYZ(Math.Max(p0.X,p1.X), Math.Max(p0.Y,p1.Y), p1.Z);
+        var loop = CurveLoop.Create(new List<Curve>{ Line.CreateBound(new XYZ(minP.X,minP.Y,minP.Z), new XYZ(maxP.X,minP.Y,minP.Z)), Line.CreateBound(new XYZ(maxP.X,minP.Y,minP.Z), new XYZ(maxP.X,maxP.Y,minP.Z)), Line.CreateBound(new XYZ(maxP.X,maxP.Y,minP.Z), new XYZ(minP.X,maxP.Y,minP.Z)), Line.CreateBound(new XYZ(minP.X,maxP.Y,minP.Z), new XYZ(minP.X,minP.Y,minP.Z)) });
+        var slab = GeometryCreationUtilities.CreateExtrusionGeometry(new List<CurveLoop>{loop}, XYZ.BasisZ, maxP.Z - minP.Z);
+        var bbf = new BoundingBoxIntersectsFilter(new Outline(minP, maxP));
+        var cats = new LogicalOrFilter(new List<ElementFilter>{ new ElementCategoryFilter(BuiltInCategory.OST_Walls), new ElementCategoryFilter(BuiltInCategory.OST_StructuralColumns), new ElementCategoryFilter(BuiltInCategory.OST_Columns) });
+        int nEl = 0, nFail = 0;
+        var gopt = new Options{ DetailLevel = ViewDetailLevel.Fine };
+        foreach (var el in new FilteredElementCollector(ld).WherePasses(cats).WherePasses(bbf).WhereElementIsNotElementType()) {
+          var ge = el.get_Geometry(gopt); if (ge == null) continue; nEl++;
+          var solids = new List<Solid>();
+          foreach (var go in ge) { if (go is Solid so && so.Volume > 1e-6) solids.Add(so); else if (go is GeometryInstance gi) foreach (var g2 in gi.GetInstanceGeometry()) if (g2 is Solid s2 && s2.Volume > 1e-6) solids.Add(s2); }
+          foreach (var so in solids) {
+            Solid cut = null; try { cut = BooleanOperationsUtils.ExecuteBooleanOperation(so, slab, BooleanOperationsType.Intersect); } catch { nFail++; continue; }
+            if (cut == null || cut.Volume < 1e-9) continue;
+            foreach (Face f in cut.Faces) {
+              var pf = f as PlanarFace; if (pf == null || pf.FaceNormal.Z > -0.9) continue;
+              foreach (EdgeArray ea in pf.EdgeLoops) {
+                var poly = new List<XYZ>(); foreach (Edge ed in ea) foreach (var q in ed.Tessellate()) { var w = lt.OfPoint(q); poly.Add(new XYZ(w.X/m, w.Y/m, 0)); }
+                // scanline fill
+                double ymin = poly.Min(q=>q.Y), ymax = poly.Max(q=>q.Y);
+                for (int j = Math.Max(0,(int)((ymin-Y0)/res)); j <= Math.Min(NY-1,(int)((ymax-Y0)/res)+1); j++) {
+                  double y = Y0 + (j+0.5)*res; var xs = new List<double>();
+                  for (int i2 = 0; i2 < poly.Count; i2++) { var a = poly[i2]; var b = poly[(i2+1)%poly.Count]; if ((a.Y - y)*(b.Y - y) < 0) xs.Add(a.X + (y-a.Y)*(b.X-a.X)/(b.Y-a.Y)); }
+                  xs.Sort();
+                  for (int k = 0; k+1 < xs.Count; k += 2) for (int i = Math.Max(0,(int)((xs[k]-X0)/res)); i <= Math.Min(NX-1,(int)((xs[k+1]-X0)/res)); i++) occ[i,j] = true;
+                }
+              }
+            }
+          }
+        }
+        // dilate 0.20 m
+        int dil = 2; var blk = new bool[NX, NY];
+        for (int i = 0; i < NX; i++) for (int j = 0; j < NY; j++) if (occ[i,j]) for (int a = -dil; a <= dil; a++) for (int b = -dil; b <= dil; b++) { int ii = i+a, jj = j+b; if (ii>=0 && jj>=0 && ii<NX && jj<NY && a*a+b*b <= dil*dil) blk[ii,jj] = true; }
+        // ---- route chains
+        var curves = new FilteredElementCollector(doc, v.Id).OfClass(typeof(CurveElement)).Cast<CurveElement>().Where(c => c is DetailCurve && styles.Contains(c.LineStyle.Name)).ToList();
+        var repl = new Dictionary<string,string>();
+        foreach (var grp in curves.GroupBy(c => c.LineStyle.Name)) {
+          var segs = grp.Select(c => new { el = c, a = c.GeometryCurve.GetEndPoint(0)/m, b = c.GeometryCurve.GetEndPoint(1)/m, len = c.GeometryCurve.Length/m }).ToList();
+          var nodes = new List<XYZ>(); Func<XYZ,int> N = p => { for (int i=0;i<nodes.Count;i++) if (nodes[i].DistanceTo(p) < 0.03) return i; nodes.Add(new XYZ(p.X,p.Y,0)); return nodes.Count-1; };
+          var adj = new Dictionary<int, List<Tuple<int,double,int>>>();
+          for (int k = 0; k < segs.Count; k++) { int na = N(segs[k].a), nb = N(segs[k].b); if (!adj.ContainsKey(na)) adj[na] = new List<Tuple<int,double,int>>(); if (!adj.ContainsKey(nb)) adj[nb] = new List<Tuple<int,double,int>>(); adj[na].Add(Tuple.Create(nb, segs[k].len, k)); adj[nb].Add(Tuple.Create(na, segs[k].len, k)); }
+          var seen = new HashSet<int>();
+          foreach (var start in adj.Keys.ToList()) {
+            if (seen.Contains(start)) continue;
+            var comp = new List<int>(); var st = new Stack<int>(); st.Push(start); seen.Add(start);
+            while (st.Count > 0) { var x = st.Pop(); comp.Add(x); foreach (var t in adj[x]) if (seen.Add(t.Item1)) st.Push(t.Item1); }
+            var ends = comp.Where(x => adj[x].Count == 1).ToList();
+            int root = comp.OrderByDescending(x => adj[x].Count).First();
+            if (adj[root].Count <= 2 && ends.Count >= 1) root = ends[0];
+            // old distances along graph from root
+            var dist = new Dictionary<int,double>{{root,0}}; var q2 = new Queue<int>(); q2.Enqueue(root);
+            while (q2.Count > 0) { var x = q2.Dequeue(); foreach (var t in adj[x]) if (!dist.ContainsKey(t.Item1)) { dist[t.Item1] = dist[x] + t.Item2; q2.Enqueue(t.Item1); } }
+            var segIdx = new HashSet<int>(); foreach (var x in comp) foreach (var t in adj[x]) segIdx.Add(t.Item3);
+            bool allOk = true; var newPolys = new List<List<XYZ>>(); var pairs = new List<Tuple<double,double>>();
+            foreach (var en in ends.Where(x => x != root)) {
+              var A = nodes[root]; var B = nodes[en];
+              // A* on blk with endpoints cleared
+              Func<double,int> GI = x => (int)Math.Floor((x - X0)/res); Func<double,int> GJ = y => (int)Math.Floor((y - Y0)/res);
+              int si = GI(A.X), sj = GJ(A.Y), ei = GI(B.X), ej = GJ(B.Y);
+              if (si<0||sj<0||ei<0||ej<0||si>=NX||sj>=NY||ei>=NX||ej>=NY) { allOk = false; break; }
+              Func<int,int,bool> free = (i,j) => i>=0 && j>=0 && i<NX && j<NY && (!blk[i,j] || (Math.Abs(i-si)<=5 && Math.Abs(j-sj)<=5 && !occ[i,j]) || (Math.Abs(i-ei)<=5 && Math.Abs(j-ej)<=5 && !occ[i,j]) || (Math.Abs(i-si)<=2 && Math.Abs(j-sj)<=2) || (Math.Abs(i-ei)<=2 && Math.Abs(j-ej)<=2));
+              var g = new double[NX,NY]; for (int i=0;i<NX;i++) for (int j=0;j<NY;j++) g[i,j] = double.MaxValue;
+              var par = new int[NX,NY]; var closed = new bool[NX,NY];
+              var open = new SortedSet<Tuple<double,int>>(Comparer<Tuple<double,int>>.Create((x,y)=> x.Item1!=y.Item1 ? x.Item1.CompareTo(y.Item1) : x.Item2.CompareTo(y.Item2)));
+              g[si,sj] = 0; open.Add(Tuple.Create(0.0, si*NY+sj)); bool found = false;
+              int[] di = {1,-1,0,0,1,1,-1,-1}; int[] dj = {0,0,1,-1,1,-1,1,-1};
+              while (open.Count > 0) {
+                var cur = open.Min; open.Remove(cur); int ci = cur.Item2 / NY, cj = cur.Item2 % NY; if (closed[ci,cj]) continue; closed[ci,cj] = true;
+                if (ci==ei && cj==ej) { found = true; break; }
+                for (int k = 0; k < 8; k++) { int ni = ci+di[k], nj = cj+dj[k]; if (!free(ni,nj) || closed[ni,nj]) continue; if (k>=4 && (!free(ci+di[k],cj) || !free(ci,cj+dj[k]))) continue;
+                  double ng = g[ci,cj] + (k<4 ? 1 : 1.41421356); if (ng < g[ni,nj]) { g[ni,nj] = ng; par[ni,nj] = ci*NY+cj; double hh = Math.Sqrt((ni-ei)*(ni-ei)+(nj-ej)*(nj-ej)); open.Add(Tuple.Create(ng+hh, ni*NY+nj)); } }
+              }
+              if (!found) { allOk = false; break; }
+              var cells = new List<Tuple<int,int>>(); int pi = ei, pj = ej; cells.Add(Tuple.Create(pi,pj)); while (!(pi==si && pj==sj)) { int pp = par[pi,pj]; pi = pp / NY; pj = pp % NY; cells.Add(Tuple.Create(pi,pj)); } cells.Reverse();
+              // string pulling with line-of-sight on free cells
+              Func<XYZ,XYZ,bool> los = (P,Q) => { double L = P.DistanceTo(Q); int n = Math.Max(2,(int)(L/0.04)); for (int t=0;t<=n;t++) { var R = P + (Q-P)*t/n; if (!free(GI(R.X),GJ(R.Y))) return false; } return true; };
+              var pts = cells.Select(c => new XYZ(X0+(c.Item1+0.5)*res, Y0+(c.Item2+0.5)*res, 0)).ToList(); pts[0] = A; pts[pts.Count-1] = B;
+              var poly = new List<XYZ>{ pts[0] }; int a0 = 0;
+              while (a0 < pts.Count-1) { int bst = a0+1; for (int b = pts.Count-1; b > a0+1; b--) if (los(pts[a0], pts[b])) { bst = b; break; } poly.Add(pts[bst]); a0 = bst; }
+              double newLen = 0; for (int k=0;k+1<poly.Count;k++) newLen += poly[k].DistanceTo(poly[k+1]);
+              newPolys.Add(poly); pairs.Add(Tuple.Create(dist.ContainsKey(en)?dist[en]:0, newLen));
+            }
+            if (!allOk || newPolys.Count == 0) { sb.AppendLine("  " + v.Name + " " + grp.Key + ": componente sem rota (mantido)"); continue; }
+            var gs = segs[segIdx.First()].el.LineStyle;
+            foreach (var k in segIdx) doc.Delete(segs[k].el.Id);
+            foreach (var poly in newPolys) for (int k=0;k+1<poly.Count;k++) { if (poly[k].DistanceTo(poly[k+1]) < 0.02) continue; var dc = doc.Create.NewDetailCurve(v, Line.CreateBound(new XYZ(poly[k].X*m, poly[k].Y*m, 0), new XYZ(poly[k+1].X*m, poly[k+1].Y*m, 0))); dc.LineStyle = gs; }
+            foreach (var pr in pairs) { string o = pr.Item1.ToString("F2", new System.Globalization.CultureInfo("pt-BR")), n2 = pr.Item2.ToString("F2", new System.Globalization.CultureInfo("pt-BR")); if (!repl.ContainsKey(o)) repl[o] = n2; sb.AppendLine("  " + grp.Key + " " + o + " -> " + n2); }
+          }
+        }
+        // update labels in view
+        var rx = new System.Text.RegularExpressions.Regex("ROTA|MANGOTINHO|EXTINTOR|ACIONADOR|MG-");
+        foreach (var tn in new FilteredElementCollector(doc, v.Id).OfClass(typeof(TextNote)).Cast<TextNote>()) {
+          if (!rx.IsMatch(tn.Text)) continue; var t0 = tn.Text; var t1 = t0;
+          foreach (var kv in repl) if (kv.Key != kv.Value) t1 = t1.Replace(kv.Key + " m", kv.Value + " m");
+          if (t1 != t0) { tn.Text = t1; sb.AppendLine("   texto: " + t0.Trim().Replace("\r"," ") + "  =>  " + t1.Trim().Replace("\r"," ")); }
+        }
+        sb.AppendLine(v.Name + " ok (elementos " + nEl + ", falhas booleanas " + nFail + ")");
+      } catch (Exception ex) { sb.AppendLine("ERR " + v.Name + ": " + ex.Message); }
+    }
+    tg.Commit();
+  }
+  System.IO.File.WriteAllText(log, sb.ToString() + "\r\nfim\r\n");
+};
+uiapp.Idling += h;
+return "agendado";
