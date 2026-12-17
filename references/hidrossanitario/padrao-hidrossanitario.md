@@ -72,6 +72,27 @@ A legenda de tubos de todas as folhas deve listar exatamente essas linhas. Inclu
 8. **Lixeira:** volume útil × exigido (critério 0,05 m³/UH ou o do Código de Obras), ponto de água, ralo, piso e paredes laváveis, ventilação.
 9. **Observações:** unidades, declividades (2% até DN 75, 1% DN 100+) e normas.
 
+## Anotação das plantas (padrão Silitá, conferido lado a lado em 17/12/2026)
+
+O nível de "capricho" do Silitá vem destas anotações. Toda planta com rede precisa ter todas elas.
+
+| Item | Como fazer (famílias e tipos do template) |
+|---|---|
+| DN + declividade em **todo** trecho horizontal | Tag `tag_hidro1.5mm / DN + Seta 1-1` ("Ø100 1%" com seta de fluxo). Use em trechos ≥ 0,55 m (1:50) ou ≥ 0,22 m (1:20). A tag fica sobre o tubo: teste 50/35/65/22/78 % do comprimento e descarte posições que colidam com textos, tags ou caixas. |
+| Tag circular de **toda** prumada, em **todas** as plantas | `Tag_Tubos 2_Rodrigo MEP / Coluna Manual` (lê o parâmetro de projeto **"Coluna"**: TQ-n, TV-n, AP-n, TG-n). Com leader, horizontal, em área livre. Ampliações 1:20: tags em coluna, alinhadas, fora do banheiro. |
+| Numeração das colunas | Um nome por prumada, igual em todos os segmentos e pavimentos. TQ = tubo de queda, TV = ventilação, AP = águas pluviais, TG = gordura. Sem nomes duplicados, sem erro de digitação ("TQ=8", "A-15"). Desvios no teto do pavimento inferior recebem o nome da coluna que desviam. |
+| Período de manutenção | Texto vermelho 4 mm ("Type - 4mm - Vermelho"; versão OPACO quando cobre hachura) com leader até a caixa: CGE "3 meses", CA "6 meses e após chuvas fortes", CI "1 ano", ETE "TS e FA anual, desinfecção (cloro) mensal". |
+| Volume e dimensões úteis | Preto 2,5 mm junto da CGE: "Volume útil: 192 L (mín. 164 L) / Dimensões úteis: 80x60x40 cm". |
+| Dimensionamento da ETE | Bloco com título em negrito e leader até a ETE: contribuintes, Q = P × 200 × 0,80, área reservada, "Equipamento: projeto específico (Anexo E)". |
+| Lixeira na planta | Leaders "Ralo sifonado" e "Dimensionamento Lixeira / Vmín = Nº UH × 0,05 / = 18 × 0,05 = 0,90 m³ / Volume utilizado / Dimensões úteis". Marcas de corte A e B visíveis na ampliação; corte AA e corte BB a 1:20 com "Cota Vermelha" (largura livre e altura livre) e textos "V = x m³ Lixeira", "Ponto de água para lavagem", "Porta veneziana", "Paredes e piso lisos, laváveis e impermeáveis". |
+| Tubulação PEAD | Texto grande negrito ("3.5mm Arial OPACO NEGRITO") "TUBULAÇÃO PEAD DN 110" ao longo do tubo e "Conecta à rede pública de drenagem pluvial" na saída. Também "Conecta à rede pública" na saída pluvial. |
+| Contribuintes | Texto negrito na planta do térreo: "Número de contribuintes utilizado para o dimensionamento dos componentes: 02 pessoas por dormitório". |
+| Afastamentos da ETE | "Cota Vermelha" às 4 divisas, medida perpendicular à divisa (referências paralelas à divisa passando pelo canto mais próximo da ETE). Texto do valor em área livre (`Dimension.TextPosition`), nunca sobre tag ou rótulo de caixa. |
+| Tubos no teto | "Tubulação suspensa sob a laje" (ou "pelo forro", se houver forro) com leader nos desvios aparentes. |
+| Títulos | Mesmo tipo de viewport em todas as folhas: plantas e cortes "PLANTA" (título + escala), isométricos "PLANTA - SEM ESCALA" (prefixo ISOMÉTRICO), quadros e notas "SEM TÍTULO" + TextNote "Título de vista - 6,5mm Negrito Sublinhado" 4 mm abaixo. Não misturar "Title w Line" com os outros. |
+
+Cotas de caixa (10/60/10) na planta 1:50 só entram se houver espaço livre ao redor. Quando as caixas estão agrupadas, as cotas ficam nos detalhes 1:20 da folha de detalhes e a planta leva só a etiqueta "CI-06 / 60x60 cm".
+
 ## Quadros
 
 - **Quadro de dimensionamento** (vista de desenho ou tabela): população, reservação (exigida × adotada), cisterna, superior, RTI, consumo, vazão da ETE (média diária e horária), CGE (exigido × adotado), lixeira.

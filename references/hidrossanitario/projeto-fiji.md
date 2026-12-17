@@ -55,7 +55,7 @@ Pasta base: `G:\.shortcut-targets-by-id\18R--v7ADYiLhlxhIzjhCAJKj6xzNxqql\1. GRU
   | Núcleo A | 8126871 |
   | Núcleo B | 8126882 |
   | ETE | 8126113 |
-  | Lixeira planta / corte AA | 8126376 / 8128656 |
+  | Lixeira planta / corte AA / corte BB | 8126376 / 8128656 / 8129906 |
   | CGE corte 3D | 8126345 |
   | ISO 01 a 06 | 8128806 / 8128817 / 8128828 / 8128839 / 8128850 / 8128861 |
   | ISO 08 (lixeira) / ISO 09 (G1) | 8128948 / 8129289 |
@@ -83,6 +83,28 @@ Pasta base: `G:\.shortcut-targets-by-id\18R--v7ADYiLhlxhIzjhCAJKj6xzNxqql\1. GRU
   - atestado da ETE (Anexo E) e projeto específico;
   - TS ≈ 11,4 m³ + FA ≈ 9,2 m³ pela NBR podem não caber em 3,00 × 2,00 m: confirmar com o fabricante;
   - critério de lixeira do Código de Obras a confirmar.
+
+## Padrão Silitá transferido (17/12/2026, .rvt não salvo ao fim da sessão)
+
+- **Colunas** (parâmetro "Coluna" dos tubos):
+  - "TQ=8" (8111395) → TQ-14 e "A-15" → AP-15;
+  - nomes propagados para todos os segmentos de TV-1/2/3/5/6, TQ-7/14/15/16/17, AP-18 e TG-1;
+  - novas: AP-17 (8075334) e AP-23 (cobertura, 8048854);
+  - prumada do tipo em (−0,52; 9,46) = **TQ-12** (desvia no teto do lazer para a TQ-5);
+  - prumada em (7,09; 7,23) = **TQ-13** (o toco 8095280 tinha o nome; ligado à conexão 8093590, havia 2 cm de folga).
+- **Tags:** cerca de 45 tags de coluna novas (G1, lazer, tipo, cobertura, núcleos) e cerca de 30 tags DN novas. Cerca de 23 trechos ficaram sem DN por falta de espaço livre.
+  - A tag TQ-12 do lazer está no toco vertical 8109927. O topo da vista do lazer subiu de 2,30 para 2,45 m para o toco aparecer: a família gira com o componente e ficava inclinada no tubo oblíquo.
+- **Térreo:**
+  - notas vermelhas de manutenção (CA-01, CGE-01, CI, ETE), volume da CGE, bloco "Dimensionamento ETE", notas da lixeira, contribuintes, "TUBULAÇÃO PEAD DN 110" e "Conecta à rede pública…";
+  - cotas da ETE refeitas perpendiculares às divisas: 472 / 240 / 1313 / 1691;
+  - o rótulo da CI-05 passou para a direita da caixa.
+- **Lixeira:**
+  - o corte AA estava cortando a **central de gás** (y = −1,05). Foi movido para y = −1,62 dentro da lixeira, olhando a porta 70×210, e a região de corte foi estreitada;
+  - novo **Corte BB** (8129906) pela porta, olhando o muro da divisa, com cotas 100 e 259 e textos;
+  - números de detalhe "A" e "B" nas viewports; marcas visíveis só na ampliação;
+  - a torneira LIX-01 (8129441) foi encostada na parede (x −8,75).
+- **Tipo:** 11 linhas vermelhas de estudo (shaft) apagadas.
+- **Folha 01:** viewports passaram de "Title w Line" para o padrão das outras folhas.
 
 ## Lições desta obra
 

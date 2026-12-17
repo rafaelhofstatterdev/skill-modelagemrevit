@@ -4,7 +4,7 @@ Revit 2025 (.NET 8). O código vai para dentro de um método `Execute(Document d
 
 ## Comportamento do executor
 
-- **Não abra `Transaction` em `document`** (dá "Starting a new transaction is not permitted"). Para outro documento aberto (ex.: cópia do original), `new Transaction(outroDoc, ...)` funciona.
+- **Não abra `Transaction` em `document`** (dá "Starting a new transaction is not permitted"). Para outro documento aberto (ex.: cópia do original), `new Transaction(outroDoc, ...)` às vezes funciona. Teste antes com `outroDoc.IsModifiable`: em 17/12/2026 os dois projetos abertos (Silitá ativo, Piçarras não) já estavam com transação aberta (`IsModifiable = True`). Nesse caso edite direto, sem `Transaction`.
 - `document` é o **documento ativo**. Se o usuário abrir uma família ou outro projeto, `document` muda. Para segurança, localize o projeto pelo título:
   `foreach (Document d in document.Application.Documents) if (d.Title == "Projeto Arquitetonico Ocean") D = d;`
 - **Timeout** (~2 min): chamadas longas podem "dar timeout" e **mesmo assim terminar e confirmar**. Antes de repetir, consulte se os elementos já existem (ex.: por comentário em `ALL_MODEL_INSTANCE_COMMENTS`). Divida trabalho pesado por vista/pavimento.
@@ -122,6 +122,12 @@ Para 3D: `View3D.CreateIsometric` + `SetOrientation(new ViewOrientation3D(eye, u
 - `RoomTag`: `ChangeTypeId(id do "ESCALA 1 - 100 / Nome + Área")`, `HasLeader=false`, mover com `ElementTransformUtils.MoveElement` (atribuir `TagHeadPosition` fora do ambiente falha sem chamada).
 - Nível em planta: raio vertical (`ReferenceIntersector` de `Floor`) num ponto abaixo do rótulo → `doc.Create.NewSpotElevation(view, ref, p, p, p, p, false)` e `ChangeTypeId("Nível em PLANTA")`.
 - Tags: `IndependentTag.Create(doc, tipoId, viewId, new Reference(instancia), false, TagOrientation.Horizontal, ponto)`.
+- **Tag que gira com o componente** (parâmetro de família "Rotacionar com componente = Sim"): num tubo oblíquo em planta, ela fica inclinada mesmo com `TagOrientation.Horizontal` ou `AnyModelDirection`. `EditFamily` não roda dentro da transação do executor. Saída: etiquetar um trecho vertical da mesma coluna, ajustando a faixa da vista se o trecho estiver fora dela (o Revit não mostra tag de elemento invisível).
+- **Mover tag por pixels da imagem exportada:** `k = 1189/6000 × escala / 304,8` pés por pixel (A0 exportado com 6000 px). Depois `TagHeadPosition += RightDirection·dx·k − UpDirection·dy·k`.
+- **Leader de TextNote:** o ponto de saída (`Anchor`) depende do texto e nem sempre fica na lateral escolhida (já saiu do meio do topo). Leia `GetLeaders()[0].Anchor` depois de criar. Use `Elbow` para contornar caixas e, se precisar, mova o texto para o anchor ficar em área livre.
+- **Corte via `ViewSection.CreateSection`:** o Revit inverte a caixa. Para o observador em +X olhando −X, com plano de corte em x0, use `BasisZ = (−1,0,0)`, `BasisX = (0,−1,0)`, `BasisY = Z`, origem em x0 e `Min.Z = 0`, `Max.Z = profundidade`. Confira `ViewDirection` e `CropBox.Transform.Origin` logo depois. O corte nasce com escala 1:100: ajuste `Scale` (o modelo de vista não controla). **Confira em qual ambiente o plano cai**: o corte AA da lixeira do Fiji estava na central de gás.
+- **Mover um corte existente:** `MoveElement` na `ViewSection` não faz nada. Mova o elemento marcador (`OST_Viewers` com o mesmo `Name`). As linhas de detalhe da vista acompanham; textos e cotas ficam no lugar projetado e precisam ser deslocados se as paredes mudaram de posição no novo plano.
+- **Cota perpendicular a divisa inclinada:** faça duas linhas de detalhe paralelas à divisa, uma sobre ela e outra pelo canto mais próximo do equipamento. Crie a cota com a linha na direção normal e coloque o valor em área livre com `TextPosition`. `MoveElement` na cota desloca a linha de cota mantendo as referências.
 
 ## Resolver sobreposições (algoritmo usado)
 
